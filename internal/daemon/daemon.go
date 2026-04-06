@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sort"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 )
 
 type Daemon struct {
+	mu         sync.Mutex
 	state      *state.State
 	ipman      *ipman.IPManager
 	dns        *dns.Server
@@ -51,6 +54,11 @@ func (d *Daemon) Run() error {
 	// Handle signals
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+
+	// Write PID file
+	pidPath := filepath.Join(filepath.Dir(d.socketPath), "devproxy.pid")
+	os.WriteFile(pidPath, []byte(fmt.Sprintf("%d", os.Getpid())), 0644)
+	defer os.Remove(pidPath)
 
 	// Cleanup stale state
 	slog.Info("cleaning up stale state...")
@@ -111,6 +119,9 @@ func (d *Daemon) Run() error {
 }
 
 func (d *Daemon) OnContainerStart(ctx context.Context, info watcher.ContainerInfo) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
 	project := info.Project
 
 	// Allocate IP if not already assigned
@@ -220,6 +231,9 @@ func (d *Daemon) OnContainerStart(ctx context.Context, info watcher.ContainerInf
 }
 
 func (d *Daemon) OnContainerDie(ctx context.Context, info watcher.ContainerInfo) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
 	project := info.Project
 	service := info.Service
 
@@ -263,6 +277,9 @@ func (d *Daemon) OnContainerDie(ctx context.Context, info watcher.ContainerInfo)
 }
 
 func (d *Daemon) teardownAll() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
 	for _, cancel := range d.cancelFns {
 		cancel()
 	}

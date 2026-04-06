@@ -33,6 +33,19 @@ func startEchoServer(t *testing.T) string {
 	return ln.Addr().String()
 }
 
+func waitForForwarder(t *testing.T, f *Forwarder) string {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		addr := f.ListenAddr()
+		if addr != "127.0.0.1:0" {
+			return addr
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("forwarder did not start listening in time")
+	return ""
+}
+
 func TestForwardBidirectional(t *testing.T) {
 	echoAddr := startEchoServer(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -40,9 +53,9 @@ func TestForwardBidirectional(t *testing.T) {
 
 	f := New("127.0.0.1:0", echoAddr)
 	go f.Start(ctx)
-	time.Sleep(50 * time.Millisecond)
+	addr := waitForForwarder(t, f)
 
-	conn, err := net.Dial("tcp", f.ListenAddr())
+	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,12 +80,12 @@ func TestForwardShutdown(t *testing.T) {
 
 	f := New("127.0.0.1:0", echoAddr)
 	go f.Start(ctx)
-	time.Sleep(50 * time.Millisecond)
+	addr := waitForForwarder(t, f)
 
 	cancel()
 	time.Sleep(50 * time.Millisecond)
 
-	_, err := net.DialTimeout("tcp", f.ListenAddr(), 100*time.Millisecond)
+	_, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
 	if err == nil {
 		t.Error("expected connection refused after shutdown")
 	}
@@ -85,10 +98,10 @@ func TestForwardMultipleConnections(t *testing.T) {
 
 	f := New("127.0.0.1:0", echoAddr)
 	go f.Start(ctx)
-	time.Sleep(50 * time.Millisecond)
+	addr := waitForForwarder(t, f)
 
 	for i := 0; i < 5; i++ {
-		conn, err := net.Dial("tcp", f.ListenAddr())
+		conn, err := net.Dial("tcp", addr)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,10 +125,9 @@ func TestForwardPortConflict(t *testing.T) {
 	f1 := New("127.0.0.1:0", echoAddr)
 	errCh1 := make(chan error, 1)
 	go func() { errCh1 <- f1.Start(ctx) }()
-	time.Sleep(50 * time.Millisecond)
+	boundAddr := waitForForwarder(t, f1)
 
 	// Sanity-check: the first forwarder should be working.
-	boundAddr := f1.ListenAddr()
 	conn, err := net.Dial("tcp", boundAddr)
 	if err != nil {
 		t.Fatalf("first forwarder unreachable: %v", err)
@@ -170,9 +182,9 @@ func TestForwardHalfClose(t *testing.T) {
 
 	f := New("127.0.0.1:0", serverAddr)
 	go f.Start(ctx)
-	time.Sleep(50 * time.Millisecond)
+	addr := waitForForwarder(t, f)
 
-	conn, err := net.Dial("tcp", f.ListenAddr())
+	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}

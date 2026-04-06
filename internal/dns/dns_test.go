@@ -11,8 +11,19 @@ func startTestServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	s := New("127.0.0.1:0") // random port
 	go s.ListenAndServe()
-	time.Sleep(50 * time.Millisecond)
-	addr := s.Addr()
+
+	var addr string
+	for i := 0; i < 100; i++ {
+		addr = s.Addr()
+		if addr != "127.0.0.1:0" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if addr == "127.0.0.1:0" {
+		t.Fatal("DNS server did not start in time")
+	}
+
 	t.Cleanup(func() { s.Shutdown() })
 	return s, addr
 }

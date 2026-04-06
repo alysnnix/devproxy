@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/alysnnix/devproxy/internal/daemon"
 	"github.com/alysnnix/devproxy/internal/ipman"
@@ -70,33 +72,29 @@ func runDaemon() {
 }
 
 func runDown() {
-	// Find and kill all devproxy daemon processes
-	out, err := exec.Command("pgrep", "-f", "devproxy daemon").Output()
+	pidPath := "/run/devproxy/devproxy.pid"
+
+	data, err := os.ReadFile(pidPath)
 	if err != nil {
 		fmt.Println("No devproxy daemon running")
 		return
 	}
 
-	pids := strings.Fields(strings.TrimSpace(string(out)))
-	myPid := fmt.Sprintf("%d", os.Getpid())
-
-	killed := 0
-	for _, pid := range pids {
-		if pid == myPid {
-			continue
-		}
-		if err := exec.Command("kill", "-9", pid).Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to kill PID %s: %v\n", pid, err)
-		} else {
-			fmt.Printf("killed devproxy daemon (PID %s)\n", pid)
-			killed++
-		}
-	}
-
-	if killed == 0 {
-		fmt.Println("No devproxy daemon running")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid PID file: %v\n", err)
+		os.Remove(pidPath)
 		return
 	}
+
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to stop daemon (PID %d): %v\n", pid, err)
+		os.Remove(pidPath)
+		return
+	}
+
+	fmt.Printf("stopped devproxy daemon (PID %d)\n", pid)
+	os.Remove(pidPath)
 
 	// Cleanup stale state
 	s := state.New("")

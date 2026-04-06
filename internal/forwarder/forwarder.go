@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"time"
 )
 
 type Forwarder struct {
@@ -62,7 +63,7 @@ func (f *Forwarder) Start(ctx context.Context) error {
 }
 
 func (f *Forwarder) handleConn(ctx context.Context, clientConn net.Conn) {
-	targetConn, err := net.Dial("tcp", f.targetAddr)
+	targetConn, err := net.DialTimeout("tcp", f.targetAddr, 5*time.Second)
 	if err != nil {
 		slog.Error("failed to connect to target", "target", f.targetAddr, "error", err)
 		clientConn.Close()

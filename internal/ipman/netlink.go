@@ -9,6 +9,11 @@ import (
 )
 
 func (m *IPManager) addLoopbackIPNetlink(ip string) error {
+	parsed := net.ParseIP(ip)
+	if parsed == nil || !parsed.IsLoopback() {
+		return fmt.Errorf("refusing to add non-loopback IP %s to lo", ip)
+	}
+
 	lo, err := netlink.LinkByName("lo")
 	if err != nil {
 		return fmt.Errorf("failed to get loopback interface: %w", err)
@@ -28,6 +33,11 @@ func (m *IPManager) addLoopbackIPNetlink(ip string) error {
 }
 
 func (m *IPManager) removeLoopbackIPNetlink(ip string) error {
+	parsed := net.ParseIP(ip)
+	if parsed == nil || !parsed.IsLoopback() {
+		return fmt.Errorf("refusing to remove non-loopback IP %s from lo", ip)
+	}
+
 	lo, err := netlink.LinkByName("lo")
 	if err != nil {
 		return fmt.Errorf("failed to get loopback interface: %w", err)

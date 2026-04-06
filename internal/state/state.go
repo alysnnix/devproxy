@@ -92,7 +92,7 @@ func (s *State) SaveCollision(project, ip string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.collisionsPath(), data, 0644)
+	return os.WriteFile(s.collisionsPath(), data, 0600)
 }
 
 func (s *State) LoadCollisions() (map[string]string, error) {

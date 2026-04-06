@@ -37,6 +37,33 @@ func TestGenerateSetupScript(t *testing.T) {
 	}
 }
 
+func TestGenerateSetupScriptSanitizesNames(t *testing.T) {
+	projects := []*state.Project{
+		{
+			Name: `foo"; Remove-Item C:\ -Force; #`,
+			IP:   "127.42.1.1",
+			Ports: []state.PortMapping{
+				{ContainerPort: 8080, HostPort: 32000, Service: `pg"; echo bad; #`},
+			},
+		},
+	}
+
+	script := GenerateSetupScript(projects, "172.20.0.2")
+
+	if strings.Contains(script, `foo"`) {
+		t.Error("script contains unsanitized quote from project name")
+	}
+	if strings.Contains(script, `pg"`) {
+		t.Error("script contains unsanitized quote from service name")
+	}
+	if !strings.Contains(script, "fooRemove-ItemC-Force.localhost") {
+		t.Error("expected sanitized project name in hosts entry")
+	}
+	if !strings.Contains(script, "pgechobad") {
+		t.Error("expected sanitized service name in script output")
+	}
+}
+
 func TestGenerateCleanupScript(t *testing.T) {
 	script := GenerateCleanupScript()
 

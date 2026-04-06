@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"sync"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/api/types/filters"
 )
+
+var validNameRe = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // DockerClient is the subset of the Docker API used by the Watcher.
 // The full client.APIClient satisfies this interface.
@@ -50,7 +53,17 @@ func (w *Watcher) projectMutex(project string) *sync.Mutex {
 }
 
 func extractComposeInfo(labels map[string]string) (project, service string) {
-	return labels["com.docker.compose.project"], labels["com.docker.compose.service"]
+	project = labels["com.docker.compose.project"]
+	service = labels["com.docker.compose.service"]
+	if project != "" && (!validNameRe.MatchString(project) || len(project) > 128) {
+		slog.Warn("invalid compose project name in container label", "project", project)
+		return "", ""
+	}
+	if service != "" && (!validNameRe.MatchString(service) || len(service) > 128) {
+		slog.Warn("invalid compose service name in container label", "service", service)
+		return "", ""
+	}
+	return project, service
 }
 
 func backoffSequence() []time.Duration {

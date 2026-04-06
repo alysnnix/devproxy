@@ -2,10 +2,17 @@ package windows
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/alysnnix/devproxy/internal/state"
 )
+
+var unsafeChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+func sanitizeName(name string) string {
+	return unsafeChars.ReplaceAllString(name, "")
+}
 
 func LinuxToWindowsIP(linuxIP string) string {
 	var o1, o2, o3, o4 int
@@ -41,8 +48,9 @@ func GenerateSetupScript(projects []*state.Project, wslIP string) string {
 	b.WriteString("# --- Add devproxy rules ---\n")
 	for _, p := range projects {
 		winIP := LinuxToWindowsIP(p.IP)
+		name := sanitizeName(p.Name)
 
-		b.WriteString(fmt.Sprintf("\n# Project: %s (WSL2: %s, Windows: %s)\n", p.Name, p.IP, winIP))
+		b.WriteString(fmt.Sprintf("\n# Project: %s (WSL2: %s, Windows: %s)\n", name, p.IP, winIP))
 
 		for _, port := range p.Ports {
 			b.WriteString(fmt.Sprintf(
@@ -51,20 +59,21 @@ func GenerateSetupScript(projects []*state.Project, wslIP string) string {
 			))
 		}
 
-		// Hosts entry
 		b.WriteString(fmt.Sprintf(
 			"Add-Content -Path $hostsPath -Value \"%s %s.localhost  # devproxy\"\n",
-			winIP, p.Name,
+			winIP, name,
 		))
 	}
 
 	b.WriteString("\nWrite-Host \"devproxy Windows setup complete!\"\n")
 	b.WriteString("Write-Host \"Projects configured:\"\n")
 	for _, p := range projects {
+		name := sanitizeName(p.Name)
 		for _, port := range p.Ports {
+			svc := sanitizeName(port.Service)
 			b.WriteString(fmt.Sprintf(
 				"Write-Host \"  %s.localhost:%d -> %s (%s)\"\n",
-				p.Name, port.ContainerPort, port.Service, LinuxToWindowsIP(p.IP),
+				name, port.ContainerPort, svc, LinuxToWindowsIP(p.IP),
 			))
 		}
 	}
