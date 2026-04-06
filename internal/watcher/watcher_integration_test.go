@@ -86,6 +86,11 @@ func (h *mockEventHandler) getCalls() []handlerCall {
 // inspectWithPorts returns an InspectResponse with the given port mapping.
 func inspectWithPorts(ports nat.PortMap) container.InspectResponse {
 	return container.InspectResponse{
+		ContainerJSONBase: &container.ContainerJSONBase{
+			HostConfig: &container.HostConfig{
+				PortBindings: ports,
+			},
+		},
 		NetworkSettings: &container.NetworkSettings{
 			NetworkSettingsBase: container.NetworkSettingsBase{
 				Ports: ports,

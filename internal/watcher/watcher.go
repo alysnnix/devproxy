@@ -143,10 +143,16 @@ func (w *Watcher) handleEvent(ctx context.Context, event events.Message) {
 }
 
 func (w *Watcher) pollPorts(ctx context.Context, containerID string) (map[int]int, error) {
-	for _, delay := range backoffSequence() {
+	for i, delay := range backoffSequence() {
 		inspect, err := w.docker.ContainerInspect(ctx, containerID)
 		if err != nil {
 			return nil, fmt.Errorf("inspect failed: %w", err)
+		}
+
+		// On first inspect, check if the container even has port bindings configured.
+		// Containers with only EXPOSE (no -p) will never have host port mappings.
+		if i == 0 && (inspect.HostConfig == nil || len(inspect.HostConfig.PortBindings) == 0) {
+			return nil, nil // no published ports, skip without error
 		}
 
 		ports := extractPorts(inspect.NetworkSettings)

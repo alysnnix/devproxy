@@ -163,24 +163,32 @@ func (d *Daemon) OnContainerStart(ctx context.Context, info watcher.ContainerInf
 			continue
 		}
 
+		newPortMappings = append(newPortMappings, state.PortMapping{
+			ContainerPort: e.containerPort,
+			HostPort:      e.hostPort,
+			Service:       e.service,
+		})
+
+		// When host port == container port, Docker's 0.0.0.0 binding already
+		// covers the project loopback IP. No forwarder needed — DNS alone is enough.
+		if e.hostPort == e.containerPort {
+			slog.Info("direct access via Docker binding (host==container port)",
+				"project", project, "service", e.service, "port", e.containerPort)
+			continue
+		}
+
 		targetAddr := fmt.Sprintf("127.0.0.1:%d", e.hostPort)
 
 		fwdCtx, fwdCancel := context.WithCancel(ctx)
 		fwd := forwarder.New(listenAddr, targetAddr)
 		go func() {
 			if err := fwd.Start(fwdCtx); err != nil {
-				slog.Error("forwarder error", "listen", listenAddr, "error", err)
+				slog.Warn("forwarder bind failed", "listen", listenAddr, "error", err)
 			}
 		}()
 
 		d.forwarders[project] = append(d.forwarders[project], fwd)
 		d.cancelFns[cancelKey] = fwdCancel
-
-		newPortMappings = append(newPortMappings, state.PortMapping{
-			ContainerPort: e.containerPort,
-			HostPort:      e.hostPort,
-			Service:       e.service,
-		})
 
 		slog.Info("forwarding", "project", project, "listen", listenAddr, "target", targetAddr)
 	}
