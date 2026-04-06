@@ -81,18 +81,14 @@ func (m *IPManager) Allocate(projectName string) (string, error) {
 	}
 }
 
-// Netlink stubs — implemented in netlink.go (Task 3b)
 func (m *IPManager) AddLoopbackIP(ip string) error {
-	slog.Debug("would add loopback IP", "ip", ip)
-	return nil
+	return m.addLoopbackIPNetlink(ip)
 }
 
 func (m *IPManager) RemoveLoopbackIP(ip string) error {
-	slog.Debug("would remove loopback IP", "ip", ip)
-	return nil
+	return m.removeLoopbackIPNetlink(ip)
 }
 
 func (m *IPManager) CleanupLoopbackIPs() error {
-	slog.Debug("would cleanup loopback IPs")
-	return nil
+	return m.cleanupLoopbackIPsNetlink()
 }
