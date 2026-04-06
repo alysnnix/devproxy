@@ -153,7 +153,3 @@ sudo go test -tags=integration ./integration/ -v
 # Build with Nix
 nix build
 ```
-
-## License
-
-MIT
