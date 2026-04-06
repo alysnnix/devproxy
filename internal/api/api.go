@@ -46,6 +46,8 @@ func (a *API) ListenAndServe() error {
 	if err != nil {
 		return err
 	}
+	// Allow non-root users to connect
+	os.Chmod(a.sockPath, 0666)
 	a.listener = ln
 
 	mux := http.NewServeMux()
