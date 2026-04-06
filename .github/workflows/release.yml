@@ -18,7 +18,9 @@ jobs:
           go-version-file: go.mod
 
       - name: Build
-        run: CGO_ENABLED=0 go build -ldflags="-s -w" -o devproxy ./cmd/devproxy
+        env:
+          TAG: ${{ github.ref_name }}
+        run: CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=$TAG" -o devproxy ./cmd/devproxy
 
       - name: Create release
         env:

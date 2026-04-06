@@ -22,6 +22,17 @@ import (
 	"github.com/miekg/dns"
 )
 
+var version = "v1.0.0"
+
+const (
+	colorReset = "\033[0m"
+	colorBold  = "\033[1m"
+	colorDim   = "\033[2m"
+	colorGreen = "\033[32m"
+	colorRed   = "\033[31m"
+	colorCyan  = "\033[36m"
+)
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: devproxy <command>")
@@ -104,6 +115,17 @@ func runDown() {
 }
 
 func runStatus() {
+	jsonFlag := false
+	verboseFlag := false
+	for _, arg := range os.Args[2:] {
+		switch arg {
+		case "--json":
+			jsonFlag = true
+		case "--verbose", "-v":
+			verboseFlag = true
+		}
+	}
+
 	client := unixClient("/run/devproxy/devproxy.sock")
 	resp, err := client.Get("http://devproxy/status")
 	if err != nil {
@@ -112,7 +134,6 @@ func runStatus() {
 	}
 	defer resp.Body.Close()
 
-	jsonFlag := len(os.Args) > 2 && os.Args[2] == "--json"
 	if jsonFlag {
 		var raw json.RawMessage
 		json.NewDecoder(resp.Body).Decode(&raw)
@@ -136,21 +157,63 @@ func runStatus() {
 	json.NewDecoder(resp.Body).Decode(&result)
 
 	if len(result.Projects) == 0 {
-		fmt.Println("No active projects")
+		fmt.Println()
+		fmt.Printf("  %sNo projects running.%s\n", colorDim, colorReset)
+		fmt.Printf("  Start a docker-compose project to get started.\n")
+		fmt.Println()
 		return
 	}
 
-	fmt.Printf("%-20s %-15s %-30s %-15s\n", "PROJECT", "SERVICE", "WSL2", "WINDOWS IP")
+	totalServices := 0
 	for _, p := range result.Projects {
-		for _, port := range p.Ports {
-			fmt.Printf("%-20s %-15s %-30s %-15s\n",
-				p.Name,
-				port.Service,
-				fmt.Sprintf("%s.localhost:%d", p.Name, port.Container),
-				fmt.Sprintf("%s:%d", p.WindowsIP, port.Container),
-			)
+		totalServices += len(p.Ports)
+	}
+
+	fmt.Println()
+	fmt.Printf("  %sdevproxy%s %s%s%s · %d projects · %d services\n",
+		colorBold, colorReset, colorDim, version, colorReset,
+		len(result.Projects), totalServices)
+	fmt.Println()
+
+	if verboseFlag {
+		fmt.Printf("  %s       SERVICE              ENDPOINT                          WINDOWS%s\n", colorDim, colorReset)
+	} else {
+		fmt.Printf("  %s       SERVICE              ENDPOINT%s\n", colorDim, colorReset)
+	}
+
+	for i, p := range result.Projects {
+		fmt.Printf("  %s%s%s %s· %s%s\n",
+			colorBold, p.Name, colorReset,
+			colorDim, p.IP, colorReset)
+
+		for j, port := range p.Ports {
+			connector := "├─"
+			if j == len(p.Ports)-1 {
+				connector = "└─"
+			}
+
+			endpoint := fmt.Sprintf("%s.localhost:%d", p.Name, port.Container)
+
+			if verboseFlag {
+				winEndpoint := fmt.Sprintf("%s:%d", p.WindowsIP, port.Container)
+				fmt.Printf("  %s %s●%s %-20s %s%-33s%s %s%s%s\n",
+					connector, colorGreen, colorReset,
+					port.Service,
+					colorCyan, endpoint, colorReset,
+					colorDim, winEndpoint, colorReset)
+			} else {
+				fmt.Printf("  %s %s●%s %-20s %s%s%s\n",
+					connector, colorGreen, colorReset,
+					port.Service,
+					colorCyan, endpoint, colorReset)
+			}
+		}
+
+		if i < len(result.Projects)-1 {
+			fmt.Println()
 		}
 	}
+	fmt.Println()
 }
 
 func runCleanup() {
@@ -255,13 +318,14 @@ func runDoctor() {
 	allPassed := true
 	dnsDirectOK := false
 
+	fmt.Println()
 	for _, c := range checks {
 		err := c.fn()
 		if err != nil {
-			fmt.Printf("  [FAIL] %s: %v\n", c.name, err)
+			fmt.Printf("  %s✗%s %s: %v\n", colorRed, colorReset, c.name, err)
 			allPassed = false
 		} else {
-			fmt.Printf("  [ OK ] %s\n", c.name)
+			fmt.Printf("  %s✓%s %s\n", colorGreen, colorReset, c.name)
 			if c.name == "DNS server (127.0.53.53)" {
 				dnsDirectOK = true
 			}
@@ -273,19 +337,19 @@ func runDoctor() {
 		// Check if resolved was the one that failed
 		if err := checkResolved(); err != nil {
 			fmt.Println()
-			fmt.Println("  Hint: DNS server is running but systemd-resolved cannot resolve")
-			fmt.Println("        devproxy domains. Check that /etc/systemd/resolved.conf.d/")
-			fmt.Println("        has the correct devproxy DNS delegation configuration.")
+			fmt.Printf("  %sHint: DNS server is running but systemd-resolved cannot resolve%s\n", colorDim, colorReset)
+			fmt.Printf("  %sdevproxy domains. Check /etc/systemd/resolved.conf.d/ config.%s\n", colorDim, colorReset)
 		}
 	}
 
 	fmt.Println()
 	if allPassed {
-		fmt.Println("All checks passed.")
+		fmt.Printf("  %s%sAll checks passed.%s\n", colorBold, colorGreen, colorReset)
 	} else {
-		fmt.Println("Some checks failed. See above for details.")
+		fmt.Printf("  %sSome checks failed. See above for details.%s\n", colorRed, colorReset)
 		os.Exit(1)
 	}
+	fmt.Println()
 }
 
 // getWSLIP returns the WSL2 eth0 IPv4 address.
