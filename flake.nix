@@ -16,7 +16,7 @@
         pname = "devproxy";
         version = "0.1.0";
         src = ./.;
-        vendorHash = null;
+        vendorHash = "sha256-F0dX/bezsAa+4CJLSGtCYU9g9mkribHYMDkH0oGO5VI=";
         subPackages = [ "cmd/devproxy" ];
 
         meta = {
